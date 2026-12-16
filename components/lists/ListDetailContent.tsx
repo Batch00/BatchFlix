@@ -834,66 +834,78 @@ export function ListDetailContent({ list }: Props) {
           </p>
         </div>
 
-        <div className="flex flex-shrink-0 flex-wrap items-center justify-end gap-2">
-          {isSaving && (
-            <span className="flex items-center gap-1 text-xs text-muted-foreground">
-              <Loader2 className="h-3 w-3 animate-spin" />
-              Saving...
-            </span>
-          )}
-          <Select
-            value={sortMode}
-            onValueChange={(v) => void handleSortChange(v as ListSortMode)}
-          >
-            <SelectTrigger className="h-9 w-44 text-sm" aria-label="Sort items">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {SORT_OPTIONS.map((opt) => (
-                <SelectItem key={opt.value} value={opt.value}>
-                  {opt.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+        <div className="flex flex-shrink-0 flex-col items-end justify-between gap-2 self-stretch">
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            {isSaving && (
+              <span className="flex items-center gap-1 text-xs text-muted-foreground">
+                <Loader2 className="h-3 w-3 animate-spin" />
+                Saving...
+              </span>
+            )}
+            <Select
+              value={sortMode}
+              onValueChange={(v) => void handleSortChange(v as ListSortMode)}
+            >
+              <SelectTrigger className="h-9 w-44 text-sm" aria-label="Sort items">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {SORT_OPTIONS.map((opt) => (
+                  <SelectItem key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
 
-          {/* View toggle */}
-          <div className="flex items-center rounded-md border border-border">
-            <button
-              type="button"
-              onClick={() => setView("grid")}
-              className={cn(
-                "rounded-l-md p-2 transition-colors duration-150",
-                view === "grid"
-                  ? "bg-secondary text-foreground"
-                  : "text-muted-foreground hover:text-foreground"
-              )}
-              aria-label="Grid view"
+            {/* View toggle */}
+            <div className="flex items-center rounded-md border border-border">
+              <button
+                type="button"
+                onClick={() => setView("grid")}
+                className={cn(
+                  "rounded-l-md p-2 transition-colors duration-150",
+                  view === "grid"
+                    ? "bg-secondary text-foreground"
+                    : "text-muted-foreground hover:text-foreground"
+                )}
+                aria-label="Grid view"
+              >
+                <LayoutGrid className="h-4 w-4" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setView("list")}
+                className={cn(
+                  "rounded-r-md p-2 transition-colors duration-150",
+                  view === "list"
+                    ? "bg-secondary text-foreground"
+                    : "text-muted-foreground hover:text-foreground"
+                )}
+                aria-label="List view"
+              >
+                <List className="h-4 w-4" />
+              </button>
+            </div>
+
+            <Button
+              variant="outline"
+              onClick={() => openForList(list.id, list.name)}
             >
-              <LayoutGrid className="h-4 w-4" />
-            </button>
-            <button
-              type="button"
-              onClick={() => setView("list")}
-              className={cn(
-                "rounded-r-md p-2 transition-colors duration-150",
-                view === "list"
-                  ? "bg-secondary text-foreground"
-                  : "text-muted-foreground hover:text-foreground"
-              )}
-              aria-label="List view"
-            >
-              <List className="h-4 w-4" />
-            </button>
+              <Plus className="h-4 w-4" />
+              Add items
+            </Button>
           </div>
-
-          <Button
-            variant="outline"
-            onClick={() => openForList(list.id, list.name)}
-          >
-            <Plus className="h-4 w-4" />
-            Add items
-          </Button>
+          {!isManual && items.length > 1 && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => void handleSaveAsManual()}
+              disabled={isSaving}
+            >
+              Save as manual order
+            </Button>
+          )}
         </div>
       </div>
 
@@ -959,60 +971,46 @@ export function ListDetailContent({ list }: Props) {
           </Button>
         </div>
       ) : (
-        <div className="flex flex-col gap-3">
-          {!isManual && items.length > 1 && (
-            <div className="flex justify-end">
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => void handleSaveAsManual()}
-                disabled={isSaving}
-              >
-                Save as manual order
-              </Button>
-            </div>
-          )}
-          <DndContext
-            sensors={sensors}
-            collisionDetection={closestCenter}
-            onDragEnd={handleDragEnd}
+        <DndContext
+          sensors={sensors}
+          collisionDetection={closestCenter}
+          onDragEnd={handleDragEnd}
+        >
+          <SortableContext
+            items={displayedItems.map((i) => i.id)}
+            disabled={!isManual}
+            strategy={
+              view === "grid" ? rectSortingStrategy : verticalListSortingStrategy
+            }
           >
-            <SortableContext
-              items={displayedItems.map((i) => i.id)}
-              disabled={!isManual}
-              strategy={
-                view === "grid" ? rectSortingStrategy : verticalListSortingStrategy
-              }
-            >
-              {view === "grid" ? (
-                <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
-                  {displayedItems.map((item) => (
-                    <SortableItem
-                      key={item.id}
-                      item={item}
-                      listId={list.id}
-                      isSaving={isSaving}
-                      dragDisabled={!isManual}
-                      onRemove={handleRemove}
-                    />
-                  ))}
-                </div>
-              ) : (
-                <div className="flex flex-col gap-2">
-                  {displayedItems.map((item) => (
-                    <SortableListRowItem
-                      key={item.id}
-                      item={item}
-                      isSaving={isSaving}
-                      dragDisabled={!isManual}
-                      onRemove={handleRemove}
-                    />
-                  ))}
-                </div>
-              )}
-            </SortableContext>
-          </DndContext>
-        </div>
+            {view === "grid" ? (
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
+                {displayedItems.map((item) => (
+                  <SortableItem
+                    key={item.id}
+                    item={item}
+                    listId={list.id}
+                    isSaving={isSaving}
+                    dragDisabled={!isManual}
+                    onRemove={handleRemove}
+                  />
+                ))}
+              </div>
+            ) : (
+              <div className="flex flex-col gap-2">
+                {displayedItems.map((item) => (
+                  <SortableListRowItem
+                    key={item.id}
+                    item={item}
+                    isSaving={isSaving}
+                    dragDisabled={!isManual}
+                    onRemove={handleRemove}
+                  />
+                ))}
+              </div>
+            )}
+          </SortableContext>
+        </DndContext>
       )}
 
       <AlertDialog

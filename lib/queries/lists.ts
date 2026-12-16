@@ -7,6 +7,18 @@ export type ListRule = {
   status?: string;
 };
 
+export const LIST_SORT_MODES = [
+  "release_date",
+  "release_date_desc",
+  "manual",
+  "title",
+  "rating",
+  "added_at",
+  "watched_date",
+] as const;
+
+export type ListSortMode = (typeof LIST_SORT_MODES)[number];
+
 export type ListRow = {
   id: string;
   user_id: string;
@@ -16,6 +28,7 @@ export type ListRow = {
   is_pinned: boolean;
   rules: ListRule[];
   parent_list_id: string | null;
+  sort_mode: ListSortMode;
   created_at: string;
   updated_at: string;
 };
@@ -39,6 +52,7 @@ export type ListItemUserMedia = {
   id: string;
   status: "watched" | "watching" | "watchlist";
   rating: number | null;
+  watched_date: string | null;
   is_favorite: boolean;
 };
 
@@ -154,7 +168,7 @@ export async function getListById(
       ? supabase
           .schema("batchflix")
           .from("user_media")
-          .select("id, media_id, status, rating, is_favorite")
+          .select("id, media_id, status, rating, watched_date, is_favorite")
           .eq("user_id", userId)
           .in("media_id", mediaIds)
       : null,

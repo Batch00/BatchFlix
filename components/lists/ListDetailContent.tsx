@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useCallback, useRef, useEffect } from "react";
+import { useState, useCallback, useRef, useEffect, useMemo } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -55,9 +55,74 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import type { ListWithItems, ListItemRow, SublistSummary } from "@/lib/queries/lists";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import type {
+  ListWithItems,
+  ListItemRow,
+  ListSortMode,
+  SublistSummary,
+} from "@/lib/queries/lists";
 
 const VIEW_PREF_KEY = "batchflix_view_preference";
+
+const SORT_OPTIONS: { value: ListSortMode; label: string }[] = [
+  { value: "release_date", label: "Release date, oldest" },
+  { value: "release_date_desc", label: "Release date, newest" },
+  { value: "manual", label: "Manual" },
+  { value: "title", label: "Title A-Z" },
+  { value: "rating", label: "Your rating" },
+  { value: "added_at", label: "Date added" },
+  { value: "watched_date", label: "Watch date" },
+];
+
+// Dates are compared as YYYY-MM-DD strings rather than parsed with new Date(),
+// which would read a date-only string as UTC midnight and shift it a day in
+// negative offsets. Missing values always sort last, whatever the direction.
+function compareNullable<T>(
+  a: T | null | undefined,
+  b: T | null | undefined,
+  compare: (x: T, y: T) => number
+): number {
+  if (a == null && b == null) return 0;
+  if (a == null) return 1;
+  if (b == null) return -1;
+  return compare(a, b);
+}
+
+const dateOnly = (d: string | null | undefined) => (d ? d.slice(0, 10) : null);
+
+function sortListItems(items: ListItemRow[], mode: ListSortMode): ListItemRow[] {
+  if (mode === "manual") return items;
+  const asc = (x: string, y: string) => x.localeCompare(y);
+  const desc = (x: string, y: string) => y.localeCompare(x);
+  // Array.prototype.sort is stable, so ties keep the saved manual order.
+  return [...items].sort((a, b) => {
+    switch (mode) {
+      case "release_date":
+        return compareNullable(dateOnly(a.media_items.release_date), dateOnly(b.media_items.release_date), asc);
+      case "release_date_desc":
+        return compareNullable(dateOnly(a.media_items.release_date), dateOnly(b.media_items.release_date), desc);
+      case "title":
+        return a.media_items.title.localeCompare(b.media_items.title);
+      case "rating":
+        return compareNullable(
+          a.user_media?.rating || null,
+          b.user_media?.rating || null,
+          (x, y) => y - x
+        );
+      case "added_at":
+        return compareNullable(a.added_at, b.added_at, (x, y) => new Date(y).getTime() - new Date(x).getTime());
+      case "watched_date":
+        return compareNullable(dateOnly(a.user_media?.watched_date), dateOnly(b.user_media?.watched_date), desc);
+    }
+  });
+}
 
 const COLOR_BG: Record<string, string> = {
   "#2563EB": "bg-blue-600",
@@ -80,6 +145,7 @@ type SortableItemProps = {
   item: ListItemRow;
   listId: string;
   isSaving: boolean;
+  dragDisabled: boolean;
   onRemove: (mediaId: string) => void;
 };
 
@@ -89,7 +155,7 @@ const GRID_STATUS_BADGE: Record<string, { bg: string; text: string; label: strin
   watchlist: { bg: "bg-zinc-800/80", text: "text-zinc-300", label: "Watchlist" },
 };
 
-function SortableItem({ item, isSaving, onRemove }: SortableItemProps) {
+function SortableItem({ item, isSaving, dragDisabled, onRemove }: SortableItemProps) {
   const {
     attributes,
     listeners,
@@ -97,7 +163,7 @@ function SortableItem({ item, isSaving, onRemove }: SortableItemProps) {
     transform,
     transition,
     isDragging,
-  } = useSortable({ id: item.id });
+  } = useSortable({ id: item.id, disabled: dragDisabled });
   const m = item.media_items;
   const year = m.release_date ? +m.release_date.slice(0, 4) : null;
 
@@ -109,7 +175,10 @@ function SortableItem({ item, isSaving, onRemove }: SortableItemProps) {
         transition,
         opacity: isDragging ? 0.5 : 1,
       }}
-      className="group relative cursor-grab active:cursor-grabbing"
+      className={cn(
+        "group relative",
+        !dragDisabled && "cursor-grab active:cursor-grabbing"
+      )}
       {...attributes}
       {...listeners}
     >
@@ -188,10 +257,11 @@ function SortableItem({ item, isSaving, onRemove }: SortableItemProps) {
 type SortableListRowItemProps = {
   item: ListItemRow;
   isSaving: boolean;
+  dragDisabled: boolean;
   onRemove: (mediaId: string) => void;
 };
 
-function SortableListRowItem({ item, isSaving, onRemove }: SortableListRowItemProps) {
+function SortableListRowItem({ item, isSaving, dragDisabled, onRemove }: SortableListRowItemProps) {
   const {
     attributes,
     listeners,
@@ -199,7 +269,7 @@ function SortableListRowItem({ item, isSaving, onRemove }: SortableListRowItemPr
     transform,
     transition,
     isDragging,
-  } = useSortable({ id: item.id });
+  } = useSortable({ id: item.id, disabled: dragDisabled });
   const m = item.media_items;
   const year = m.release_date ? +m.release_date.slice(0, 4) : null;
 
@@ -213,14 +283,16 @@ function SortableListRowItem({ item, isSaving, onRemove }: SortableListRowItemPr
       }}
       className="flex items-center gap-2 rounded-lg border border-border bg-card px-3 py-2.5 transition-colors hover:bg-card/80"
     >
-      <div
-        className="cursor-grab touch-none text-muted-foreground hover:text-foreground active:cursor-grabbing"
-        {...attributes}
-        {...listeners}
-        aria-label="Drag to reorder"
-      >
-        <GripVertical className="h-4 w-4 flex-shrink-0" />
-      </div>
+      {!dragDisabled && (
+        <div
+          className="cursor-grab touch-none text-muted-foreground hover:text-foreground active:cursor-grabbing"
+          {...attributes}
+          {...listeners}
+          aria-label="Drag to reorder"
+        >
+          <GripVertical className="h-4 w-4 flex-shrink-0" />
+        </div>
+      )}
 
       <Link
         href={`/media/${m.media_type}/${m.tmdb_id}`}
@@ -434,6 +506,14 @@ export function ListDetailContent({ list }: Props) {
     VIEW_PREF_KEY,
     "list"
   );
+  const [sortMode, setSortMode] = useState<ListSortMode>(
+    list.sort_mode ?? "release_date"
+  );
+  const displayedItems = useMemo(
+    () => sortListItems(items, sortMode),
+    [items, sortMode]
+  );
+  const isManual = sortMode === "manual";
   const [isSaving, setIsSaving] = useState(false);
   const [createSublistOpen, setCreateSublistOpen] = useState(false);
   const [deleteSublist, setDeleteSublist] = useState<SublistSummary | null>(null);
@@ -529,6 +609,77 @@ export function ListDetailContent({ list }: Props) {
     },
     [items, list.id]
   );
+
+  async function patchSortMode(mode: ListSortMode) {
+    const res = await fetch(`/api/lists/${list.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ sortMode: mode }),
+    });
+    if (!res.ok) throw new Error(`Sort update failed: ${res.status}`);
+  }
+
+  async function postOrder(ordered: ListItemRow[]) {
+    const res = await fetch(`/api/lists/${list.id}/reorder`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        items: ordered.map((item, index) => ({ id: item.id, position: index })),
+      }),
+    });
+    if (!res.ok) throw new Error(`Reorder failed: ${res.status}`);
+  }
+
+  async function handleSortChange(mode: ListSortMode) {
+    const prev = sortMode;
+    setSortMode(mode);
+    try {
+      await patchSortMode(mode);
+      router.refresh();
+    } catch {
+      setSortMode(prev);
+      toast.error("Failed to save sort");
+    }
+  }
+
+  async function handleSaveAsManual() {
+    const prevItems = items;
+    const prevMode = sortMode;
+    const newItems = displayedItems;
+    setItems(newItems);
+    setSortMode("manual");
+    setIsSaving(true);
+    try {
+      await postOrder(newItems);
+      await patchSortMode("manual");
+      toast("Saved as manual order", {
+        action: {
+          label: "Undo",
+          onClick: () => {
+            void (async () => {
+              setItems(prevItems);
+              setSortMode(prevMode);
+              try {
+                await postOrder(prevItems);
+                await patchSortMode(prevMode);
+                toast.success("Undone");
+                router.refresh();
+              } catch {
+                toast.error("Failed to undo");
+              }
+            })();
+          },
+        },
+      });
+      router.refresh();
+    } catch {
+      setItems(prevItems);
+      setSortMode(prevMode);
+      toast.error("Failed to save order");
+    } finally {
+      setIsSaving(false);
+    }
+  }
 
   const handleRemove = useCallback(
     async (mediaId: string) => {
@@ -683,13 +834,29 @@ export function ListDetailContent({ list }: Props) {
           </p>
         </div>
 
-        <div className="flex flex-shrink-0 items-center gap-2">
+        <div className="flex flex-shrink-0 flex-wrap items-center justify-end gap-2">
           {isSaving && (
             <span className="flex items-center gap-1 text-xs text-muted-foreground">
               <Loader2 className="h-3 w-3 animate-spin" />
               Saving...
             </span>
           )}
+          <Select
+            value={sortMode}
+            onValueChange={(v) => void handleSortChange(v as ListSortMode)}
+          >
+            <SelectTrigger className="h-9 w-44 text-sm" aria-label="Sort items">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {SORT_OPTIONS.map((opt) => (
+                <SelectItem key={opt.value} value={opt.value}>
+                  {opt.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+
           {/* View toggle */}
           <div className="flex items-center rounded-md border border-border">
             <button
@@ -792,43 +959,60 @@ export function ListDetailContent({ list }: Props) {
           </Button>
         </div>
       ) : (
-        <DndContext
-          sensors={sensors}
-          collisionDetection={closestCenter}
-          onDragEnd={handleDragEnd}
-        >
-          <SortableContext
-            items={items.map((i) => i.id)}
-            strategy={
-              view === "grid" ? rectSortingStrategy : verticalListSortingStrategy
-            }
+        <div className="flex flex-col gap-3">
+          {!isManual && items.length > 1 && (
+            <div className="flex justify-end">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => void handleSaveAsManual()}
+                disabled={isSaving}
+              >
+                Save as manual order
+              </Button>
+            </div>
+          )}
+          <DndContext
+            sensors={sensors}
+            collisionDetection={closestCenter}
+            onDragEnd={handleDragEnd}
           >
-            {view === "grid" ? (
-              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
-                {items.map((item) => (
-                  <SortableItem
-                    key={item.id}
-                    item={item}
-                    listId={list.id}
-                    isSaving={isSaving}
-                    onRemove={handleRemove}
-                  />
-                ))}
-              </div>
-            ) : (
-              <div className="flex flex-col gap-2">
-                {items.map((item) => (
-                  <SortableListRowItem
-                    key={item.id}
-                    item={item}
-                    isSaving={isSaving}
-                    onRemove={handleRemove}
-                  />
-                ))}
-              </div>
-            )}
-          </SortableContext>
-        </DndContext>
+            <SortableContext
+              items={displayedItems.map((i) => i.id)}
+              disabled={!isManual}
+              strategy={
+                view === "grid" ? rectSortingStrategy : verticalListSortingStrategy
+              }
+            >
+              {view === "grid" ? (
+                <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
+                  {displayedItems.map((item) => (
+                    <SortableItem
+                      key={item.id}
+                      item={item}
+                      listId={list.id}
+                      isSaving={isSaving}
+                      dragDisabled={!isManual}
+                      onRemove={handleRemove}
+                    />
+                  ))}
+                </div>
+              ) : (
+                <div className="flex flex-col gap-2">
+                  {displayedItems.map((item) => (
+                    <SortableListRowItem
+                      key={item.id}
+                      item={item}
+                      isSaving={isSaving}
+                      dragDisabled={!isManual}
+                      onRemove={handleRemove}
+                    />
+                  ))}
+                </div>
+              )}
+            </SortableContext>
+          </DndContext>
+        </div>
       )}
 
       <AlertDialog

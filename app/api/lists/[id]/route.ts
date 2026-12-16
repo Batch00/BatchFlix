@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
-import { getListById } from "@/lib/queries/lists";
+import { getListById, LIST_SORT_MODES } from "@/lib/queries/lists";
 import { isDemoUser, demoGuardResponse } from "@/lib/demo";
 import { revalidateUserData } from "@/lib/revalidate";
 
@@ -19,6 +19,7 @@ const patchSchema = z.object({
   isPinned: z.boolean().optional(),
   rules: z.array(ruleSchema).optional(),
   parentListId: z.string().uuid().nullable().optional(),
+  sortMode: z.enum(LIST_SORT_MODES).optional(),
 });
 
 export async function GET(req: NextRequest, { params }: { params: Params }) {
@@ -67,7 +68,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Params }) {
     return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 });
   }
 
-  const { name, description, color, isPinned, rules, parentListId } =
+  const { name, description, color, isPinned, rules, parentListId, sortMode } =
     parsed.data;
 
   // Validate parent list if provided
@@ -123,6 +124,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Params }) {
   if (isPinned !== undefined) updates.is_pinned = isPinned;
   if (rules !== undefined) updates.rules = rules;
   if (parentListId !== undefined) updates.parent_list_id = parentListId;
+  if (sortMode !== undefined) updates.sort_mode = sortMode;
 
   if (Object.keys(updates).length === 0) {
     return NextResponse.json({ error: "No fields to update" }, { status: 400 });

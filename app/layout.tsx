@@ -18,7 +18,7 @@ const inter = Inter({
 export const metadata: Metadata = {
   title: {
     default: "BatchFlix",
-    template: "%s | BatchFlix",
+    template: "BatchFlix",
   },
   description: "Your personal movie and TV tracker.",
   metadataBase: new URL(

@@ -272,6 +272,9 @@ function SortableListRowItem({ item, isSaving, dragDisabled, onRemove }: Sortabl
   } = useSortable({ id: item.id, disabled: dragDisabled });
   const m = item.media_items;
   const year = m.release_date ? +m.release_date.slice(0, 4) : null;
+  const mobileStatus = item.user_media
+    ? GRID_STATUS_BADGE[item.user_media.status] ?? GRID_STATUS_BADGE.watchlist
+    : null;
 
   return (
     <div
@@ -333,13 +336,24 @@ function SortableListRowItem({ item, isSaving, dragDisabled, onRemove }: Sortabl
         <p className="truncate text-sm font-medium text-foreground">
           {m.title}
         </p>
-        <div className="mt-0.5 flex items-center gap-2">
+        <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1">
           {year && (
             <span className="text-xs text-muted-foreground">{year}</span>
           )}
           <span className="rounded-full border border-border px-1.5 py-0.5 text-[10px] capitalize text-muted-foreground">
             {m.media_type}
           </span>
+          {mobileStatus && (
+            <span
+              className={cn(
+                "rounded-full px-1.5 py-0.5 text-[10px] font-medium sm:hidden",
+                mobileStatus.bg,
+                mobileStatus.text
+              )}
+            >
+              {mobileStatus.label}
+            </span>
+          )}
           <CardBadges variant="inline" releaseDate={m.release_date} />
         </div>
       </Link>
@@ -763,8 +777,8 @@ export function ListDetailContent({ list }: Props) {
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex items-start justify-between gap-4">
-        <div className="flex flex-col gap-1">
+      <div className="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
+        <div className="flex min-w-0 flex-col gap-1">
           {/* Breadcrumb: for sublists show parent → this; for top-level show ← Lists */}
           {isSublist && list.parent ? (
             <div className="flex flex-wrap items-center gap-x-1 gap-y-0.5 text-sm text-muted-foreground">
@@ -802,7 +816,7 @@ export function ListDetailContent({ list }: Props) {
                 className={cn("h-3 w-3 flex-shrink-0 rounded-full", colorClass)}
               />
             )}
-            <h1 className="text-xl font-bold text-foreground md:text-3xl">{list.name}</h1>
+            <h1 className="min-w-0 break-words text-xl font-bold text-foreground md:text-3xl">{list.name}</h1>
             {isSublist && (
               <span className="rounded-full border border-border px-2 py-0.5 text-xs text-muted-foreground">
                 sublist
@@ -834,8 +848,8 @@ export function ListDetailContent({ list }: Props) {
           </p>
         </div>
 
-        <div className="flex flex-shrink-0 flex-col items-end justify-between gap-2 self-stretch">
-          <div className="flex flex-wrap items-center justify-end gap-2">
+        <div className="flex flex-col items-end justify-between gap-2 self-stretch md:flex-shrink-0">
+          <div className="flex w-full items-center justify-end gap-2 md:w-auto">
             {isSaving && (
               <span className="flex items-center gap-1 text-xs text-muted-foreground">
                 <Loader2 className="h-3 w-3 animate-spin" />
@@ -846,7 +860,7 @@ export function ListDetailContent({ list }: Props) {
               value={sortMode}
               onValueChange={(v) => void handleSortChange(v as ListSortMode)}
             >
-              <SelectTrigger className="h-9 w-44 text-sm" aria-label="Sort items">
+              <SelectTrigger className="h-9 w-auto min-w-0 flex-1 text-sm md:w-44 md:flex-none" aria-label="Sort items">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -890,10 +904,11 @@ export function ListDetailContent({ list }: Props) {
 
             <Button
               variant="outline"
+              aria-label="Add items"
               onClick={() => openForList(list.id, list.name)}
             >
               <Plus className="h-4 w-4" />
-              Add items
+              <span className="hidden md:inline">Add items</span>
             </Button>
           </div>
           {!isManual && items.length > 1 && (

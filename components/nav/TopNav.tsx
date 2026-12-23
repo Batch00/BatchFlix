@@ -19,6 +19,7 @@ import { useState } from "react";
 import { cn } from "@/lib/utils";
 import { useSearchContext } from "@/components/search/SearchProvider";
 import { createClient } from "@/lib/supabase/client";
+import { isDemoUser } from "@/lib/demo";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -65,7 +66,13 @@ export function TopNav({ userEmail }: Props) {
 
   async function handleSignOut() {
     const supabase = createClient();
-    await supabase.auth.signOut();
+    const {
+      data: { session },
+    } = await supabase.auth.getSession();
+    // The demo account is shared, so a visitor only ends their own session.
+    await supabase.auth.signOut(
+      isDemoUser(session?.user.id) ? { scope: "local" } : undefined
+    );
     router.push("/");
   }
 

@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { isDemoUser, demoGuardResponse } from "@/lib/demo";
 
 type Params = { slug: string };
 
@@ -15,6 +16,7 @@ export async function DELETE(
   } = await supabase.auth.getUser();
   if (!user)
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (isDemoUser(user.id)) return demoGuardResponse();
 
   const { data, error } = await supabase
     .schema("batchflix")

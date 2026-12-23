@@ -86,3 +86,16 @@ Use `tsx`, not `ts-node`: this script imports `buildSeasonStats` from the app's
   a 250ms delay between shows.
 - Shows whose TMDB lookup fails are counted as skipped and left untouched,
   never blanked.
+
+## check-demo-readonly.ts
+
+Confirms the database refuses writes from the demo account. Run it after step 1
+of `supabase/migrations/20261222_demo_read_only.sql`.
+
+```bash
+npx tsx scripts/check-demo-readonly.ts
+```
+
+It signs in as the demo user with the public key, tries to insert one
+`user_media` row, and prints PASS only if the demo trigger refuses it. If the
+insert goes through, it deletes the row and prints FAIL.

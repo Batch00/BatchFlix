@@ -37,12 +37,10 @@ export default function LandingPage() {
   async function handleDemo() {
     setDemoError("");
     setDemoLoading(true);
-    const supabase = createClient();
-    const { error } = await supabase.auth.signInWithPassword({
-      email: "demo@batchflix.com",
-      password: "BatchFlixDemo2026!",
-    });
-    if (error) {
+    const res = await fetch("/api/demo-login", { method: "POST" }).catch(
+      () => null
+    );
+    if (!res?.ok) {
       setDemoError("Demo unavailable. Try again.");
       setDemoLoading(false);
       return;

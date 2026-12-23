@@ -339,6 +339,42 @@ CREATE TRIGGER on_auth_user_created_batchflix
   AFTER INSERT ON auth.users
   FOR EACH ROW EXECUTE FUNCTION public.handle_new_batchflix_user();
 
+-- Blocks every write made with the shared demo user's own session. The id is
+-- DEMO_USER_ID in lib/constants.ts. media_items is left out: only the service
+-- role writes to it.
+CREATE OR REPLACE FUNCTION batchflix.demo_block_writes()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+BEGIN
+  -- auth.uid() is null for the service role, so admin client writes still pass.
+  IF auth.uid() = '64de1bd5-bba6-4963-a798-fe06315739da'::uuid THEN
+    RAISE EXCEPTION 'The BatchFlix demo account is read-only.'
+      USING ERRCODE = '42501';
+  END IF;
+  RETURN COALESCE(NEW, OLD);
+END;
+$$;
+
+DO $$
+DECLARE
+  t text;
+BEGIN
+  FOREACH t IN ARRAY ARRAY[
+    'user_media', 'lists', 'list_items', 'tv_progress',
+    'year_in_review_snapshots'
+  ] LOOP
+    EXECUTE format('DROP TRIGGER IF EXISTS demo_read_only ON batchflix.%I', t);
+    EXECUTE format(
+      'CREATE TRIGGER demo_read_only
+         BEFORE INSERT OR UPDATE OR DELETE ON batchflix.%I
+         FOR EACH ROW EXECUTE FUNCTION batchflix.demo_block_writes()', t);
+  END LOOP;
+END;
+$$;
+
 -- ---------------------------------------------------------------------------
 -- INDEXES
 -- ---------------------------------------------------------------------------

@@ -18,8 +18,7 @@ import {
 import { useState } from "react";
 import { cn } from "@/lib/utils";
 import { useSearchContext } from "@/components/search/SearchProvider";
-import { createClient } from "@/lib/supabase/client";
-import { isDemoUser } from "@/lib/demo";
+import { clearAuthCookies, createClient } from "@/lib/supabase/client";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -66,13 +65,23 @@ export function TopNav({ userEmail }: Props) {
 
   async function handleSignOut() {
     const supabase = createClient();
-    const {
-      data: { session },
-    } = await supabase.auth.getSession();
-    // The demo account is shared, so a visitor only ends their own session.
-    await supabase.auth.signOut(
-      isDemoUser(session?.user.id) ? { scope: "local" } : undefined
-    );
+    // All Batch Apps share one Supabase user, so the default scope would end
+    // the session in every app on every device.
+    const { error } = await Promise.race([
+      supabase.auth.signOut({ scope: "local" }).catch((error) => ({ error })),
+      new Promise<{ error: unknown }>((resolve) =>
+        setTimeout(() => resolve({ error: "timeout" }), 3000)
+      ),
+    ]);
+    if (error) {
+      // Supabase keeps the session when the request fails, so end it here. The
+      // full page load stops a late token refresh from writing it back, and
+      // pagehide clears anything written while that page was loading.
+      clearAuthCookies();
+      window.addEventListener("pagehide", clearAuthCookies, { once: true });
+      window.location.replace("/");
+      return;
+    }
     router.push("/");
   }
 

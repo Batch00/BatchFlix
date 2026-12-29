@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Clapperboard, Loader2 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
+import { REQUEST_ACCESS_ENABLED } from "@/lib/constants";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
@@ -124,15 +125,21 @@ export default function LandingPage() {
       </div>
 
       <p className="mt-6 text-center text-xs text-muted-foreground">
-        BatchFlix is invite-only. Request access at{" "}
-        <a
-          href="https://www.batch-apps.com"
-          target="_blank"
-          rel="noopener noreferrer"
-          className="text-primary hover:underline"
-        >
-          batch-apps.com
-        </a>
+        {REQUEST_ACCESS_ENABLED ? (
+          <>
+            BatchFlix is invite-only. Request access at{" "}
+            <a
+              href="https://www.batch-apps.com"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-primary hover:underline"
+            >
+              batch-apps.com
+            </a>
+          </>
+        ) : (
+          "This is a personal app, so sign-ups are closed. Try the demo to look around."
+        )}
       </p>
     </div>
   );

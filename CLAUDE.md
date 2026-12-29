@@ -21,7 +21,8 @@ Personal movie and TV tracker. Part of the Batch Apps suite at batchflix.batch-a
 - Use Next.js Image component for all TMDB poster/backdrop images
 - Environment variables in .env.local (keys documented, no values committed)
 - Every signOut call uses scope: 'local', for real accounts and the demo. All Batch Apps share one Supabase user, so the default scope ends the session in every app on every device. If the request fails or takes over 3 seconds, TopNav clears this app's auth cookies itself (clearAuthCookies) and loads the sign-in page
-- proxy.ts refreshes the session, so any redirect it returns must copy the cookies from supabaseResponse, with their options and including deletions
+- proxy.ts refreshes the session, so any other response it returns must go through withAuthCookies, which copies the cookies from supabaseResponse, with their options and including deletions
+- A temporary Supabase error (network, 429, 5xx, or no answer in 5 seconds) is not a sign-out: on protected pages proxy.ts shows /cant-connect at the same address, and it retries by itself. sessionSafeFetch keeps supabase-js from deleting the session on those errors, so pass it to every client that holds a session
 - Request access is off while the apps are for personal use: REQUEST_ACCESS_ENABLED = false in lib/constants.ts. While it is off, nothing in the app may invite people to request access or call the app invite-only. Set it to true to bring back the original wording
 
 ## Architecture

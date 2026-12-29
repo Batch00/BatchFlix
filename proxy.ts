@@ -14,23 +14,37 @@ const PROTECTED_PREFIXES = [
 ];
 
 export async function proxy(request: NextRequest) {
-  const { supabaseResponse, user } = await updateSession(request);
+  const { supabaseResponse, user, unavailable } = await updateSession(request);
   const { pathname } = request.nextUrl;
 
   const isProtected = PROTECTED_PREFIXES.some((prefix) =>
     pathname.startsWith(prefix)
   );
 
+  // Carry refreshed or deleted auth cookies, with their options, onto any other
+  // response so the change is not lost.
+  function withAuthCookies(response: NextResponse) {
+    supabaseResponse.cookies.getAll().forEach((cookie) => {
+      response.cookies.set(cookie);
+    });
+    return response;
+  }
+
+  if (isProtected && unavailable) {
+    // A 503 makes in-app navigation fall back to a full page load, which then
+    // gets the page below at the same address.
+    if (request.headers.get("sec-fetch-dest") === "empty") {
+      return withAuthCookies(new NextResponse(null, { status: 503 }));
+    }
+    return withAuthCookies(
+      NextResponse.rewrite(new URL("/cant-connect", request.url))
+    );
+  }
+
   if (isProtected && !user) {
     const url = request.nextUrl.clone();
     url.pathname = "/";
-    const redirect = NextResponse.redirect(url);
-    // Carry refreshed or deleted auth cookies, with their options, onto the
-    // redirect so the change is not lost.
-    supabaseResponse.cookies.getAll().forEach((cookie) => {
-      redirect.cookies.set(cookie);
-    });
-    return redirect;
+    return withAuthCookies(NextResponse.redirect(url));
   }
 
   return supabaseResponse;
